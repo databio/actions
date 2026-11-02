@@ -96,8 +96,18 @@ job wait on lint, so a lint failure does not also spend minutes on tests:
 
 ### codon-notify
 
-Add it as the last step of a job. It sends one Discord message with the
-status, your message, the repo name and a link to the run:
+Add it as the last step of a job. It sends one Discord message that leads
+with the result, then any details and a link to the run log:
+
+```
+❌ BEDbase GEO samples upload failed
+Failed step: Upload samples
+Run log · bedbase-loader
+```
+
+On failure it names the step that broke. That lookup reads the run's jobs
+with the job's own token, so a workflow that sets `permissions:` needs
+`actions: read`; without it the message just leaves the step out.
 
 ```yaml
     steps:
