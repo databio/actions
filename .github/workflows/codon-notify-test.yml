@@ -1,0 +1,19 @@
+name: codon-notify tests
+
+# The message and button builder of the codon-notify action (codon-notify/body.py).
+on:
+  push:
+    branches: [master]
+    paths: ['codon-notify/**', '.github/workflows/codon-notify-test.yml']
+  pull_request:
+    paths: ['codon-notify/**', '.github/workflows/codon-notify-test.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - run: python3 -m unittest discover -s codon-notify -p 'test_*.py' -v

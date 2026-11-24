@@ -18,6 +18,14 @@ inputs:
   url:
     description: Codon notify endpoint. Pass secrets.CODON_NOTIFY_URL.
     required: true
+  ai-actions:
+    description: >
+      On a failure, add buttons that start an AI run on this run through the lab
+      portal: a comma list from explain and fix-pr. The caller key needs a callback
+      (codon keys.py callback); without one Codon refuses and the message goes out
+      without buttons.
+    required: false
+    default: ""
 
 runs:
   using: composite
@@ -36,35 +44,34 @@ runs:
         RUN_ID: ${{ github.run_id }}
         RUN_ATTEMPT: ${{ github.run_attempt }}
         RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        AI_ACTIONS: ${{ inputs.ai-actions }}
       run: |
-        # The result comes first, so the message answers "did it work?" at a glance.
-        case "$STATUS" in
-          success)   head="✅ **${MESSAGE} succeeded**" ;;
-          failure)   head="❌ **${MESSAGE} failed**" ;;
-          cancelled) head="⚠️ **${MESSAGE} was cancelled**" ;;
-          *)         head="❔ **${MESSAGE}: ${STATUS}**" ;;
-        esac
-        text="$head"
-
         # On failure, name the step that broke. Best effort: needs the token to
         # read the run's jobs (actions: read); any error just leaves it out.
+        STEP=""
         if [ "$STATUS" = "failure" ] && [ -n "$GH_TOKEN" ]; then
-          step=$(curl -fsS --max-time 15 -H "Authorization: Bearer $GH_TOKEN" \
+          STEP=$(curl -fsS --max-time 15 -H "Authorization: Bearer $GH_TOKEN" \
               -H "Accept: application/vnd.github+json" \
               "$API_URL/repos/$REPO/actions/runs/$RUN_ID/attempts/$RUN_ATTEMPT/jobs?per_page=100" 2>/dev/null \
             | jq -r --arg runner "$RUNNER_NAME" \
               '[.jobs[] | select(.runner_name == $runner) | .steps[] | select(.conclusion == "failure") | .name][0] // empty' \
-              2>/dev/null) || step=""
-          if [ -n "$step" ]; then text="${text}"$'\n'"Failed step: ${step}"; fi
+              2>/dev/null) || STEP=""
         fi
+        export STEP
 
-        if [ -n "$DETAILS" ]; then text="${text}"$'\n'"${DETAILS}"; fi
-        text="${text}"$'\n'"[Run log](${RUN_URL}) · ${REPO#*/}"
-        # Discord caps a message at 2000 characters.
-        body=$(jq -n --arg text "$text" '{text: $text[0:2000]}')
+        # The message (result first, then details and the run log) and, on a
+        # failure with ai-actions, the buttons: body.py.
+        send() {
+          curl -sS --max-time 30 -o /dev/null -w '%{http_code}' -X POST "$CODON_URL" \
+            -H "X-Api-Key: $CODON_API_KEY" -H "Content-Type: application/json" -d "$1" || echo 000
+        }
+        code=$(send "$(python3 "$GITHUB_ACTION_PATH/body.py")")
+        # Codon refuses buttons the key cannot take (no callback yet): send the text alone.
+        if [ "$code" = 400 ] && [ -n "$AI_ACTIONS" ] && [ "$STATUS" = "failure" ]; then
+          echo "::warning::Codon refused the buttons (does the key have a callback?); sending without them."
+          code=$(send "$(python3 "$GITHUB_ACTION_PATH/body.py" --no-buttons)")
+        fi
         # A notify failure only warns: a Codon outage should not mark a finished job as failed.
-        if ! curl -fsS --max-time 30 -X POST "$CODON_URL" \
-            -H "X-Api-Key: $CODON_API_KEY" -H "Content-Type: application/json" \
-            -d "$body" > /dev/null; then
-          echo "::warning::Codon notify failed; the job result is unchanged."
+        if [ "${code#2}" = "$code" ]; then
+          echo "::warning::Codon notify failed (HTTP $code); the job result is unchanged."
         fi

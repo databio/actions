@@ -132,3 +132,20 @@ warning and the job keeps its real result.
 Use `if: always()` for rare jobs, such as monthly or quarterly archives, so a
 success message tells you the job ran. For daily jobs use `if: failure()`, so
 you only hear about it when something breaks.
+
+**AI buttons on failures.** Add `ai-actions: explain,fix-pr` and a failure
+message gets buttons: **Explore and explain** and **Fix and open PR**. A lab
+admin's tap goes to the lab portal, which runs Claude Code on that failed run
+on the lab's runner (databio/agent-runners `item-action.yml`) and replies
+under the message with the explanation or a draft pull request. The caller
+key needs a callback first (`codon/keys.py callback <key>
+https://lab.databio.org/internal/codon/callback --secret -`); until it has
+one, Codon refuses the buttons and the action sends the message without
+them. The message and buttons are built in `codon-notify/body.py` (tests:
+`python3 -m unittest discover -s codon-notify -p 'test_*.py'`).
+
+```yaml
+        with:
+          # ... as above ...
+          ai-actions: explain,fix-pr   # optional; failures only
+```
