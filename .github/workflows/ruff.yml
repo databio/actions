@@ -10,10 +10,10 @@ name: Ruff
 # caller's own ruff.toml / pyproject.toml sets the rules. ruff-action installs
 # a prebuilt ruff binary: no Python setup, no pip install.
 #
-# The ruff version is pinned once, for every repo, in this repo's
-# `ruff-version` file; bin/ruff reads the same file, so local runs match. Bump
-# that file to move all repos at once. A repo that must differ passes
-# `version:`.
+# The ruff version comes from the caller repo's own pin (`ruff==X.Y.Z` in its
+# dev dependencies, in any pyproject.toml), so CI runs the same ruff as a local
+# install of the repo. A repo with no pin gets FALLBACK below; `version:`
+# overrides both.
 #
 # Callers reference this as `@master` on purpose, like notify-doc-hub.yml.
 
@@ -21,7 +21,7 @@ on:
   workflow_call:
     inputs:
       version:
-        description: 'Ruff version to install (e.g. 0.17.1); default is the org-wide pin in ruff-version'
+        description: "Ruff version to install (e.g. 0.17.1); default is the repo's own ruff== pin"
         required: false
         type: string
         default: ''
@@ -39,10 +39,19 @@ jobs:
         id: pin
         env:
           WANT: ${{ inputs.version }}
+          FALLBACK: '0.17.1'
         run: |
           if [ -z "$WANT" ]; then
-            WANT=$(curl -fsSL https://raw.githubusercontent.com/databio/actions/master/ruff-version)
+            # The repo's own pin, from every tracked pyproject.toml (a monorepo
+            # must pin the same version everywhere).
+            PINS=$(git ls-files '*pyproject.toml' | xargs -r grep -ohE '"ruff==[0-9.]+"' | tr -d '"' | sed 's/ruff==//' | sort -u)
+            if [ "$(printf '%s\n' "$PINS" | grep -c .)" -gt 1 ]; then
+              echo "::error::pyproject.toml files pin different ruff versions: $(echo $PINS)"
+              exit 1
+            fi
+            WANT=${PINS:-$FALLBACK}
           fi
+          echo "ruff $WANT"
           echo "version=$WANT" >> "$GITHUB_OUTPUT"
       - uses: astral-sh/ruff-action@v4.1.0
         with:

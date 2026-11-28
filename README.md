@@ -19,8 +19,7 @@ GitHub offers two kinds of shared code, and this repo holds both:
 | Name | Kind | What it does |
 |------|------|--------------|
 | `notify-doc-hub.yml` | reusable workflow | Tells [databio/doc-hubs](https://github.com/databio/doc-hubs) that a spoke's docs changed, so that site rebuilds |
-| `ruff.yml` | reusable workflow | Lints a Python repo with ruff (`ruff check` and `ruff format --check`), using one org-wide ruff version |
-| `bin/ruff` | local command | Runs ruff at that same org-wide version on your own machine |
+| `ruff.yml` | reusable workflow | Lints a Python repo with ruff (`ruff check` and `ruff format --check`), at the ruff version the repo pins |
 | `codon-notify` | composite action | Sends a job's success or failure to Discord through [Codon](https://codon.databio.org) |
 
 ### notify-doc-hub.yml
@@ -76,9 +75,11 @@ rules come from the repo's own `ruff.toml` or `pyproject.toml`. Ruff is
 installed with `astral-sh/ruff-action` (a prebuilt binary), so there is no
 Python setup or pip install, and the job takes a few seconds.
 
-**Ruff version.** The version is set once, in this repo's `ruff-version` file.
-Bump it to move every repo to a new ruff at once. A repo that must stay on a
-different version overrides it:
+**Ruff version.** Each repo pins ruff in its own dev dependencies
+(`"ruff==0.17.1"` in `pyproject.toml`), and the job installs that version, so
+CI and a local install of the repo always run the same ruff. A monorepo must
+pin the same version in every `pyproject.toml`. A repo with no pin gets the
+job's fallback version. Passing `version:` overrides both:
 
 ```yaml
   lint:
@@ -86,17 +87,6 @@ different version overrides it:
     with:
       version: "0.17.0"
 ```
-
-**The same ruff locally.** `bin/ruff` runs ruff at the version in
-`ruff-version` (through `uvx`), so local formatting matches the Lint check.
-Link it once per machine, and leave ruff out of each repo's dependencies, so
-`ruff` and `uv run ruff` both reach it:
-
-```bash
-ln -s ~/workspaces/assistant/repos/actions/bin/ruff ~/.local/bin/ruff
-```
-
-It re-reads the pin from GitHub at most once an hour.
 
 **Skip tests when lint fails.** Inside the same workflow file, make the test
 job wait on lint, so a lint failure does not also spend minutes on tests:
