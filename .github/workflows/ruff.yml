@@ -10,8 +10,10 @@ name: Ruff
 # caller's own ruff.toml / pyproject.toml sets the rules. ruff-action installs
 # a prebuilt ruff binary: no Python setup, no pip install.
 #
-# The ruff version is pinned HERE, once, for every repo. Bump the default below
-# to move all repos at once. A repo that must differ passes `version:`.
+# The ruff version is pinned once, for every repo, in this repo's
+# `ruff-version` file; bin/ruff reads the same file, so local runs match. Bump
+# that file to move all repos at once. A repo that must differ passes
+# `version:`.
 #
 # Callers reference this as `@master` on purpose, like notify-doc-hub.yml.
 
@@ -19,10 +21,10 @@ on:
   workflow_call:
     inputs:
       version:
-        description: 'Ruff version to install (e.g. 0.17.1); default is the org-wide pin'
+        description: 'Ruff version to install (e.g. 0.17.1); default is the org-wide pin in ruff-version'
         required: false
         type: string
-        default: '0.17.1'
+        default: ''
 
 permissions:
   contents: read
@@ -33,9 +35,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - name: Pick the ruff version
+        id: pin
+        env:
+          WANT: ${{ inputs.version }}
+        run: |
+          if [ -z "$WANT" ]; then
+            WANT=$(curl -fsSL https://raw.githubusercontent.com/databio/actions/master/ruff-version)
+          fi
+          echo "version=$WANT" >> "$GITHUB_OUTPUT"
       - uses: astral-sh/ruff-action@v4.1.0
         with:
-          version: ${{ inputs.version }}
+          version: ${{ steps.pin.outputs.version }}
           args: "--version"
       - run: ruff check .
       - run: ruff format --check .
