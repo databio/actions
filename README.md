@@ -139,7 +139,7 @@ admin's tap goes to the lab portal, which runs Claude Code on that failed run
 on the lab's runner (databio/agent-runners `item-action.yml`) and replies
 under the message with the explanation or a draft pull request. The caller
 key needs a callback first (`codon/keys.py callback <key>
-https://lab.databio.org/internal/codon/callback --secret -`); until it has
+https://lab.databio.org/internal/codon/callback`); until it has
 one, Codon refuses the buttons and the action sends the message without
 them. The message and buttons are built in `codon-notify/body.py` (tests:
 `python3 -m unittest discover -s codon-notify -p 'test_*.py'`).
